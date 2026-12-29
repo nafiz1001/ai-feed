@@ -15,6 +15,8 @@ import (
 const (
 	providerAnthropic = "anthropic"
 	providerOpenAI    = "openai"
+	// providerNone sends the newest articles without ranking.
+	providerNone = "none"
 )
 
 type Config struct {
@@ -170,8 +172,9 @@ func (c Config) validate() error {
 		if c.OpenAI.Model == "" {
 			fail("openai.model is empty")
 		}
+	case providerNone:
 	default:
-		fail("provider %q is not %q or %q", c.Provider, providerAnthropic, providerOpenAI)
+		fail("provider %q is not %q, %q or %q", c.Provider, providerAnthropic, providerOpenAI, providerNone)
 	}
 
 	for _, v := range []struct {

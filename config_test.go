@@ -67,3 +67,13 @@ func TestExampleConfigIsValid(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLoadConfigAcceptsProviderNone(t *testing.T) {
+	cfg, err := loadConfig(writeConfig(t, `{`+minimalFeeds+`, "provider": "none"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Provider != providerNone {
+		t.Errorf("provider = %q, want %q", cfg.Provider, providerNone)
+	}
+}
