@@ -3,12 +3,21 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
+	"log/slog"
+	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
 )
 
 // version goes into the User-Agent. A release build sets it with -ldflags "-X main.version=...".
@@ -21,11 +30,14 @@ type options struct {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stderr))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
 }
 
 // run returns the process exit code: 0 success, 1 failure, 2 wrong usage.
-func run(args []string, stderr io.Writer) int {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	opts, err := parseOptions(args, stderr)
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
@@ -33,7 +45,17 @@ func run(args []string, stderr io.Writer) int {
 	if err != nil {
 		return 2
 	}
-	if _, err := loadConfig(opts.configPath); err != nil {
+	level := slog.LevelInfo
+	if opts.verbose {
+		level = slog.LevelDebug
+	}
+	log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: level}))
+
+	cfg, err := loadConfig(opts.configPath)
+	if err == nil {
+		err = runFeeds(ctx, cfg, opts.dryRun, stdout, log)
+	}
+	if err != nil {
 		fmt.Fprintln(stderr, "ai-feed:", err)
 		return 1
 	}
@@ -42,16 +64,16 @@ func run(args []string, stderr io.Writer) int {
 
 func parseOptions(args []string, stderr io.Writer) (options, error) {
 	var opts options
-	fs := flag.NewFlagSet("ai-feed", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.StringVar(&opts.configPath, "config", defaultConfigPath(), "path of the config file")
-	fs.BoolVar(&opts.dryRun, "dry-run", false, "print the report, do not send it or write to the database")
-	fs.BoolVar(&opts.verbose, "verbose", false, "log each step")
-	if err := fs.Parse(args); err != nil {
+	flags := flag.NewFlagSet("ai-feed", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.StringVar(&opts.configPath, "config", defaultConfigPath(), "path of the config file")
+	flags.BoolVar(&opts.dryRun, "dry-run", false, "print the report, do not send it or write to the database")
+	flags.BoolVar(&opts.verbose, "verbose", false, "log each step")
+	if err := flags.Parse(args); err != nil {
 		return options{}, err
 	}
-	if fs.NArg() > 0 {
-		err := fmt.Errorf("unexpected argument %q", fs.Arg(0))
+	if flags.NArg() > 0 {
+		err := fmt.Errorf("unexpected argument %q", flags.Arg(0))
 		fmt.Fprintln(stderr, "ai-feed:", err)
 		return options{}, err
 	}
@@ -64,4 +86,166 @@ func defaultConfigPath() string {
 		return "config.json"
 	}
 	return filepath.Join(dir, "ai-feed", "config.json")
+}
+
+// runFeeds does one run: fetch, rank, send and record.
+func runFeeds(ctx context.Context, cfg Config, dryRun bool, stdout io.Writer, log *slog.Logger) error {
+	// Check everything local first, so that a mistake does not cost an AI request.
+	interests, err := readInterests(cfg.InterestsFile)
+	if err != nil {
+		return err
+	}
+	ranker, err := newRanker(cfg)
+	if err != nil {
+		return err
+	}
+	var notifiers []Notifier
+	if !dryRun {
+		if notifiers, err = newNotifiers(cfg.Notify); err != nil {
+			return err
+		}
+		if len(notifiers) == 0 {
+			return errors.New("enable notify.email or notify.telegram, or use --dry-run")
+		}
+	}
+
+	store, err := openRunStore(ctx, cfg.DBPath, dryRun)
+	if err != nil {
+		return err
+	}
+	var states map[string]FeedState
+	if store != nil {
+		defer store.Close()
+		if !dryRun {
+			if err := store.UpsertFeeds(ctx, cfg.Feeds); err != nil {
+				return err
+			}
+		}
+		if states, err = store.FeedStates(ctx); err != nil {
+			return err
+		}
+	}
+
+	var fetched []Item
+	newStates := make(map[string]FeedState)
+	for _, result := range fetchFeeds(ctx, &http.Client{}, cfg.Feeds, states) {
+		if result.Err != nil {
+			log.Error("feed failed", "error", result.Err)
+			continue
+		}
+		log.Debug("fetched a feed", "feed", result.Feed.Name, "articles", len(result.Items), "unchanged", result.NotModified)
+		fetched = append(fetched, result.Items...)
+		newStates[result.Feed.URL] = result.State
+	}
+	if len(newStates) == 0 {
+		return errors.New("every feed failed")
+	}
+
+	known := map[string]bool{}
+	if store != nil {
+		if known, err = store.KnownIDs(ctx, fetched); err != nil {
+			return err
+		}
+	}
+	now := time.Now()
+	candidates := newItems(fetched, known, now.AddDate(0, 0, -cfg.MaxItemAgeDays))
+	items := candidates[:min(len(candidates), cfg.MaxItemsPerRun)]
+	log.Info("new articles", "count", len(candidates), "ranking", len(items))
+
+	var ranked []RankedItem
+	if len(items) > 0 {
+		if ranked, err = rankItems(ctx, ranker, interests, items, cfg.BatchSize, log); err != nil {
+			return err
+		}
+	}
+	report := Report{Time: now, Items: topItems(ranked, cfg.MinScore, cfg.TopN)}
+
+	if dryRun {
+		if len(report.Items) == 0 {
+			fmt.Fprintln(stdout, "No article to send.")
+		} else {
+			fmt.Fprint(stdout, renderText(report))
+		}
+		return nil
+	}
+	if len(report.Items) > 0 {
+		if err := send(ctx, notifiers, report, log); err != nil {
+			return err
+		}
+	}
+
+	// A feed with an article that was not ranked (over the limit, or in a
+	// rejected batch) keeps its old validators. With the new ones, the server
+	// would answer 304 and the article would be lost.
+	isRanked := make(map[string]bool, len(ranked))
+	for _, r := range ranked {
+		isRanked[r.Item.ID] = true
+	}
+	for _, item := range candidates {
+		if !isRanked[item.ID] {
+			delete(newStates, item.FeedURL)
+		}
+	}
+	records := make([]ArticleRecord, len(ranked))
+	for i, r := range ranked {
+		// report.Items is the head of ranked.
+		records[i] = ArticleRecord{Item: r.Item, Score: r.Score, Reason: r.Reason, Model: r.Model, Sent: i < len(report.Items)}
+	}
+	return store.SaveRun(ctx, Run{Time: now, Articles: records, FeedStates: newStates, RetentionDays: cfg.RetentionDays})
+}
+
+func readInterests(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("read interests: %w", err)
+	}
+	if strings.TrimSpace(string(data)) == "" {
+		return "", fmt.Errorf("the interests file %s is empty", path)
+	}
+	return string(data), nil
+}
+
+// openRunStore returns nil for a dry run without a database, so that a dry run
+// does not create one.
+func openRunStore(ctx context.Context, path string, dryRun bool) (*Store, error) {
+	if dryRun {
+		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+	}
+	return openStore(ctx, path)
+}
+
+// newItems returns the items to rank, newest first: not known, not older than
+// cutoff, and each ID only one time. An item without a date is never too old.
+func newItems(items []Item, known map[string]bool, cutoff time.Time) []Item {
+	seen := make(map[string]bool)
+	var result []Item
+	for _, item := range items {
+		if known[item.ID] || seen[item.ID] || (!item.Published.IsZero() && item.Published.Before(cutoff)) {
+			continue
+		}
+		seen[item.ID] = true
+		result = append(result, item)
+	}
+	slices.SortStableFunc(result, func(a, b Item) int { return b.Published.Compare(a.Published) })
+	return result
+}
+
+// send fails only if every notifier fails. After one success, the articles
+// count as sent, so that the other channel does not repeat them each run.
+func send(ctx context.Context, notifiers []Notifier, report Report, log *slog.Logger) error {
+	var errs []error
+	for _, n := range notifiers {
+		if err := n.Send(ctx, report); err != nil {
+			log.Error("send failed", "notifier", n.Name(), "error", err)
+			errs = append(errs, err)
+			continue
+		}
+		log.Info("sent the report", "notifier", n.Name(), "articles", len(report.Items))
+	}
+	if len(errs) == len(notifiers) {
+		return fmt.Errorf("every notifier failed: %w", errors.Join(errs...))
+	}
+	return nil
 }

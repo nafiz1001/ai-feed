@@ -14,8 +14,10 @@ import (
 	"unicode/utf16"
 )
 
+// telegramAPIURL is a variable so that a test can use a local server.
+var telegramAPIURL = "https://api.telegram.org"
+
 const (
-	telegramAPIURL      = "https://api.telegram.org"
 	telegramMaxLength   = 4096
 	telegramTimeout     = 30 * time.Second
 	telegramMaxWait     = time.Minute
