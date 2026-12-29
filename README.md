@@ -55,7 +55,7 @@ it is an error.
 | `top_n` | 20 | Most articles in one report. |
 | `max_item_age_days` | 7 | Older articles are ignored. |
 | `retention_days` | 180 | How long the database keeps an article. |
-| `db_path` | `~/.local/state/ai-feed/ai-feed.db` | SQLite database. |
+| `db_path` | `$XDG_STATE_HOME/ai-feed/ai-feed.db` | SQLite database. Without `XDG_STATE_HOME`, the folder is `~/.local/state`. |
 | `notify.email` | off | `enabled`, `host`, `port` (587), `username`, `from`, `to`. |
 | `notify.telegram` | off | `enabled`, `chat_id`. |
 

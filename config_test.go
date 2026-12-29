@@ -20,6 +20,7 @@ const minimalFeeds = `"feeds": [{"name": "A", "url": "https://example.org/feed"}
 
 func TestLoadConfigAppliesDefaultsAndExpandsHome(t *testing.T) {
 	t.Setenv("HOME", "/home/tester")
+	t.Setenv("XDG_STATE_HOME", "")
 	cfg, err := loadConfig(writeConfig(t, `{`+minimalFeeds+`, "min_score": 0}`))
 	if err != nil {
 		t.Fatal(err)
@@ -32,6 +33,29 @@ func TestLoadConfigAppliesDefaultsAndExpandsHome(t *testing.T) {
 	}
 	if want := "/home/tester/.local/state/ai-feed/ai-feed.db"; cfg.DBPath != want {
 		t.Errorf("db_path = %q, want %q", cfg.DBPath, want)
+	}
+}
+
+func TestLoadConfigDBPath(t *testing.T) {
+	tests := []struct {
+		name, stateHome, content, want string
+	}{
+		{"absolute state home", "/srv/state", `{` + minimalFeeds + `}`, "/srv/state/ai-feed/ai-feed.db"},
+		{"relative state home", "state", `{` + minimalFeeds + `}`, "/home/tester/.local/state/ai-feed/ai-feed.db"},
+		{"explicit db_path", "/srv/state", `{` + minimalFeeds + `, "db_path": "~/my.db"}`, "/home/tester/my.db"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("HOME", "/home/tester")
+			t.Setenv("XDG_STATE_HOME", tt.stateHome)
+			cfg, err := loadConfig(writeConfig(t, tt.content))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.DBPath != tt.want {
+				t.Errorf("db_path = %q, want %q", cfg.DBPath, tt.want)
+			}
+		})
 	}
 }
 

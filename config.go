@@ -83,9 +83,18 @@ func defaultConfig() Config {
 		TopN:           20,
 		MaxItemAgeDays: 7,
 		RetentionDays:  180,
-		DBPath:         "~/.local/state/ai-feed/ai-feed.db",
+		DBPath:         defaultDBPath(),
 		Notify:         NotifyConfig{Email: EmailConfig{Port: 587}},
 	}
+}
+
+func defaultDBPath() string {
+	stateHome := os.Getenv("XDG_STATE_HOME")
+	// The XDG specification says to ignore a relative path.
+	if !filepath.IsAbs(stateHome) {
+		stateHome = "~/.local/state"
+	}
+	return filepath.Join(stateHome, "ai-feed", "ai-feed.db")
 }
 
 // loadConfig reads the config file over the defaults, so an explicit zero

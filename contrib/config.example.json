@@ -13,7 +13,6 @@
   "top_n": 20,
   "max_item_age_days": 7,
   "retention_days": 180,
-  "db_path": "~/.local/state/ai-feed/ai-feed.db",
   "notify": {
     "email": {
       "enabled": true,
