@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>Sample RSS 2.0</title>
+    <link>https://example.org/</link>
+    <item>
+      <title>Long reads &amp; &lt;i&gt;structural&lt;/i&gt; variants</title>
+      <media:title>Wrong title</media:title>
+      <link>https://example.org/a</link>
+      <atom:link href="https://example.org/wrong" rel="alternate"/>
+      <guid isPermaLink="false">tag:example.org,2026:a</guid>
+      <pubDate>Mon, 28 Dec 2026 10:00:00 -0500</pubDate>
+      <description><![CDATA[<p>First&nbsp;paragraph, H<sub>2</sub>O and p < 0.05.</p><p>Second.</p><script>alert(1)</script>]]></description>
+    </item>
+    <item>
+      <title>No guid, only encoded content</title>
+      <link>/b</link>
+      <content:encoded><![CDATA[<div>Body text</div>]]></content:encoded>
+    </item>
+    <item>
+      <title>No guid and no link &nbsp; here</title>
+      <description>Plain</description>
+    </item>
+    <item>
+      <title>Script link</title>
+      <guid>s</guid>
+      <link>javascript:alert(1)</link>
+    </item>
+    <item>
+      <description>Neither title nor link</description>
+    </item>
+  </channel>
+</rss>

@@ -11,6 +11,9 @@ import (
 	"path/filepath"
 )
 
+// version goes into the User-Agent. A release build sets it with -ldflags "-X main.version=...".
+var version = "dev"
+
 type options struct {
 	configPath string
 	dryRun     bool

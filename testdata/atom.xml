@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Sample Atom</title>
+  <entry>
+    <title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">An <em>Atom</em> entry</div></title>
+    <link rel="self" href="https://example.org/self"/>
+    <link rel="alternate" href="https://example.org/atom-a"/>
+    <id>urn:uuid:1</id>
+    <updated>2026-12-28T12:00:00Z</updated>
+    <published>2026-12-27T08:30:00.5+01:00</published>
+    <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>One</p><p>Two</p></div></content>
+  </entry>
+</feed>
