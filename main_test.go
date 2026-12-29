@@ -22,6 +22,8 @@ type world struct {
 	feedCalls          int
 	aiCalls            int
 	sent               []string
+
+	serverURL string
 }
 
 func newWorld(t *testing.T, maxItems int) *world {
@@ -64,6 +66,7 @@ func newWorld(t *testing.T, maxItems int) *world {
 	})
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
+	w.serverURL = server.URL
 
 	originalURL := telegramAPIURL
 	telegramAPIURL = server.URL
@@ -195,6 +198,37 @@ func TestRunKeepsArticlesOverTheLimit(t *testing.T) {
 		t.Errorf("etag %q was saved, so the second article is lost", got)
 	}
 	w.run(t, 0)
+	if got := w.query(t, "SELECT COUNT(*) FROM articles"); got != "2" {
+		t.Errorf("articles = %s, want 2", got)
+	}
+}
+
+func TestRunWithoutAISendsNewestTopN(t *testing.T) {
+	w := newWorld(t, 200)
+	// No interests file: a run without AI does not read it.
+	w.configPath = writeConfig(t, fmt.Sprintf(`{
+		"feeds": [{"name": "F", "url": "%[1]s/feed"}],
+		"interests_file": "/nonexistent/interests.md", "db_path": %[2]q,
+		"provider": "none", "top_n": 1,
+		"notify": {"telegram": {"enabled": true, "chat_id": "1"}}
+	}`, w.serverURL, w.dbPath))
+
+	w.run(t, 0)
+	if w.aiCalls != 0 || len(w.sent) != 1 {
+		t.Fatalf("AI calls %d, messages %d, want 0 and 1", w.aiCalls, len(w.sent))
+	}
+	if !strings.Contains(w.sent[0], "Not sorted") || strings.Contains(w.sent[0], "score") {
+		t.Errorf("message = %s", w.sent[0])
+	}
+	if got := w.query(t, "SELECT group_concat(substr(id, -1) || ':' || model || ':' || (sent_at IS NOT NULL), ' ') FROM articles"); got != "a:none:1" {
+		t.Errorf("articles = %q", got)
+	}
+
+	// The article past top_n waits for the next run.
+	w.run(t, 0)
+	if len(w.sent) != 2 || !strings.Contains(w.sent[1], "Other paper") {
+		t.Fatalf("messages = %q", w.sent)
+	}
 	if got := w.query(t, "SELECT COUNT(*) FROM articles"); got != "2" {
 		t.Errorf("articles = %s, want 2", got)
 	}

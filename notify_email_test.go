@@ -15,7 +15,7 @@ import (
 )
 
 func testReport(items ...RankedItem) Report {
-	return Report{Time: time.Date(2026, 12, 28, 7, 0, 0, 0, time.UTC), Items: items}
+	return Report{Time: time.Date(2026, 12, 28, 7, 0, 0, 0, time.UTC), Items: items, Ranked: true}
 }
 
 var trickyItem = RankedItem{

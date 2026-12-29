@@ -5,7 +5,8 @@ against your interests, and sends the best ones by email and Telegram. It is one
 static binary that a systemd timer or cron runs.
 
 Your interests file and the title and summary of each new article go to the AI
-provider that you select.
+provider that you select. With `"provider": "none"`, nothing goes to an AI
+provider, and the report has the newest articles, not sorted.
 
 ## Build and install
 
@@ -38,7 +39,7 @@ it is an error.
 |---|---|---|
 | `feeds` | none | List of `name` and `url`. |
 | `interests_file` | `~/.config/ai-feed/interests.md` | Your interests, in your own words. |
-| `provider` | `anthropic` | `anthropic` or `openai`. |
+| `provider` | `anthropic` | `anthropic`, `openai` or `none`. |
 | `anthropic.model` | `claude-opus-5-5` | `claude-haiku-5-5` costs less. |
 | `anthropic.effort` | `low` | Use `""` for a model that does not accept effort. |
 | `openai.base_url` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint. |
@@ -106,6 +107,8 @@ A user timer runs only while you are logged in. To run it at other times, use
 
 ## Behavior
 
+- With `"provider": "none"`, a run sends the `top_n` newest new articles. The
+  others wait for the next run. `min_score` and the interests file are not used.
 - Each article is ranked one time. All ranked articles go into the database,
   also those that were not sent. Use their scores to adjust `min_score`.
 - An article in two feeds is sent one time if its ID is a URL, a `tag:` or a

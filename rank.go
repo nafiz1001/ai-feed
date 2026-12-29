@@ -182,6 +182,18 @@ func mergeRankings(batch []Item, response RankResponse, log *slog.Logger) []Rank
 	return ranked
 }
 
+// unrankedModel is the model of an article that no AI scored.
+const unrankedModel = "none"
+
+// unrankedItems gives each item score 0 and keeps the order of items.
+func unrankedItems(items []Item) []RankedItem {
+	result := make([]RankedItem, len(items))
+	for i, item := range items {
+		result[i] = RankedItem{Item: item, Model: unrankedModel}
+	}
+	return result
+}
+
 // topItems returns the articles to send: at most topN with minScore or more.
 // ranked must be sorted, best first.
 func topItems(ranked []RankedItem, minScore, topN int) []RankedItem {

@@ -96,13 +96,17 @@ func defaultConfigPath() string {
 // runFeeds does one run: fetch, rank, send and record.
 func runFeeds(ctx context.Context, cfg Config, dryRun bool, stdout io.Writer, log *slog.Logger) error {
 	// Check everything local first, so that a mistake does not cost an AI request.
-	interests, err := readInterests(cfg.InterestsFile)
-	if err != nil {
-		return err
-	}
-	ranker, err := newRanker(cfg)
-	if err != nil {
-		return err
+	rankWithAI := cfg.Provider != providerNone
+	var interests string
+	var ranker Ranker
+	var err error
+	if rankWithAI {
+		if interests, err = readInterests(cfg.InterestsFile); err != nil {
+			return err
+		}
+		if ranker, err = newRanker(cfg); err != nil {
+			return err
+		}
 	}
 	var notifiers []Notifier
 	if !dryRun {
@@ -162,12 +166,18 @@ func runFeeds(ctx context.Context, cfg Config, dryRun bool, stdout io.Writer, lo
 	log.Info("new articles", "count", len(candidates), "ranking", len(items))
 
 	var ranked []RankedItem
-	if len(items) > 0 {
+	report := Report{Time: now, Ranked: rankWithAI}
+	switch {
+	case !rankWithAI:
+		// The articles after top_n are not recorded, so a later run sends them.
+		ranked = unrankedItems(items[:min(len(items), cfg.TopN)])
+		report.Items = ranked
+	case len(items) > 0:
 		if ranked, err = rankItems(ctx, ranker, interests, items, cfg.BatchSize, log); err != nil {
 			return err
 		}
+		report.Items = topItems(ranked, cfg.MinScore, cfg.TopN)
 	}
-	report := Report{Time: now, Items: topItems(ranked, cfg.MinScore, cfg.TopN)}
 
 	if dryRun {
 		if len(report.Items) == 0 {
@@ -183,9 +193,9 @@ func runFeeds(ctx context.Context, cfg Config, dryRun bool, stdout io.Writer, lo
 		}
 	}
 
-	// A feed with an article that was not ranked (over the limit, or in a
-	// rejected batch) keeps its old validators. With the new ones, the server
-	// would answer 304 and the article would be lost.
+	// A feed with an article that was not ranked (over the limit, in a
+	// rejected batch, or past top_n without AI) keeps its old validators. With
+	// the new ones, the server would answer 304 and the article would be lost.
 	isRanked := make(map[string]bool, len(ranked))
 	for _, r := range ranked {
 		isRanked[r.Item.ID] = true

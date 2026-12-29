@@ -55,9 +55,13 @@ func (n *telegramNotifier) Send(ctx context.Context, report Report) error {
 // telegramMessages packs whole entries into messages, so that no message
 // splits an HTML tag.
 func telegramMessages(report Report) []string {
-	messages := []string{"<b>" + html.EscapeString(report.Title()) + "</b>"}
+	header := "<b>" + html.EscapeString(report.Title()) + "</b>"
+	if !report.Ranked {
+		header += "\n" + html.EscapeString(unrankedNotice)
+	}
+	messages := []string{header}
 	for i, item := range report.Items {
-		entry := telegramEntry(i+1, item)
+		entry := telegramEntry(i+1, item, report.Ranked)
 		last := len(messages) - 1
 		if joined := messages[last] + "\n\n" + entry; telegramLength(joined) <= telegramMaxLength {
 			messages[last] = joined
@@ -69,10 +73,13 @@ func telegramMessages(report Report) []string {
 }
 
 // telegramEntry is at most telegramMaxLength long.
-func telegramEntry(number int, r RankedItem) string {
+func telegramEntry(number int, r RankedItem, ranked bool) string {
 	title := html.EscapeString(truncate(r.Item.Title, telegramTitleRunes))
-	details := fmt.Sprintf("<i>%s · score %d</i>",
-		html.EscapeString(truncate(r.Item.FeedName, telegramTitleRunes)), r.Score)
+	details := html.EscapeString(truncate(r.Item.FeedName, telegramTitleRunes))
+	if ranked {
+		details += fmt.Sprintf(" · score %d", r.Score)
+	}
+	details = "<i>" + details + "</i>"
 	if r.Reason != "" {
 		details += "\n" + html.EscapeString(truncate(r.Reason, telegramReasonRunes))
 	}
@@ -84,6 +91,9 @@ func telegramEntry(number int, r RankedItem) string {
 	}
 	// Without a link, or with a link that is too long for a message. Escaping
 	// makes a rune at most 5 long, so these limits keep the entry short enough.
+	if !ranked {
+		return fmt.Sprintf("%d. %s", number, title)
+	}
 	return fmt.Sprintf("%d. %s\n<i>score %d</i>", number, title, r.Score)
 }
 
