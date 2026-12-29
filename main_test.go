@@ -112,7 +112,7 @@ func TestRunSendsEachArticleOneTime(t *testing.T) {
 	if !strings.Contains(w.sent[0], "Relevant paper") || strings.Contains(w.sent[0], "Other paper") {
 		t.Errorf("message = %s", w.sent[0])
 	}
-	if got := w.query(t, "SELECT group_concat(id || ':' || (sent_at IS NOT NULL), ' ' ORDER BY id) FROM articles"); got != "a:1 b:0" {
+	if got := w.query(t, "SELECT group_concat(substr(id, -1) || ':' || (sent_at IS NOT NULL), ' ' ORDER BY id) FROM articles"); got != "a:1 b:0" {
 		t.Errorf("articles = %q", got)
 	}
 	if got := w.query(t, "SELECT etag FROM feeds"); got != `"v1"` {

@@ -279,6 +279,9 @@ func (e entry) item(feed FeedConfig, base *url.URL) (Item, bool) {
 		sum := sha256.Sum256([]byte(title + rawLink))
 		id = hex.EncodeToString(sum[:])
 	}
+	if !isGlobalID(id) {
+		id = feed.URL + " " + id
+	}
 
 	summary := firstText(coreElements(e.Descriptions), coreElements(e.Summaries), e.Encoded, coreElements(e.Contents))
 
@@ -291,6 +294,19 @@ func (e entry) item(feed FeedConfig, base *url.URL) (Item, bool) {
 		Published: parseDate(firstText(e.PubDates, e.Published, e.DCDates, e.Updated)),
 		Summary:   truncate(plainText(summary), maxSummaryRunes),
 	}, true
+}
+
+// isGlobalID reports whether an ID has a form that is unique across feeds. Then
+// an article that is in two feeds of one publisher is sent one time. Other IDs,
+// such as "1234", can mean different articles in different feeds.
+func isGlobalID(id string) bool {
+	id = strings.ToLower(id)
+	for _, prefix := range []string{"http://", "https://", "tag:", "urn:"} {
+		if strings.HasPrefix(id, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // webLink resolves raw against the feed URL. It returns "" for a link that is

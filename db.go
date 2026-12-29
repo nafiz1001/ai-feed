@@ -35,6 +35,11 @@ var migrations = []string{
 		sent_at      TEXT               -- NULL: ranked, not sent (below min_score or past top_n)
 	);
 	CREATE INDEX articles_sent_at ON articles(sent_at);`,
+	// Add the feed URL to IDs that are not unique across feeds, as isGlobalID
+	// does for new articles. LIKE ignores the case of ASCII letters.
+	`UPDATE articles SET id = feed_url || ' ' || id
+	WHERE id NOT LIKE 'http://%' AND id NOT LIKE 'https://%'
+		AND id NOT LIKE 'tag:%' AND id NOT LIKE 'urn:%';`,
 }
 
 type Store struct {

@@ -108,6 +108,8 @@ A user timer runs only while you are logged in. To run it at other times, use
 
 - Each article is ranked one time. All ranked articles go into the database,
   also those that were not sent. Use their scores to adjust `min_score`.
+- An article in two feeds is sent one time if its ID is a URL, a `tag:` or a
+  `urn:`. Other IDs, such as `1234`, count for one feed only.
 - If every notifier fails, nothing is recorded and the next run tries again.
   That run calls the AI provider again.
 - If one of two notifiers fails, the articles count as sent.

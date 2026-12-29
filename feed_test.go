@@ -48,16 +48,17 @@ func checkItems(t *testing.T, got, want []Item) {
 func TestParseRSS2(t *testing.T) {
 	got := parseSample(t, "testdata/rss2.xml")
 	// The third item has no guid and no link, so its ID is a hash.
-	if len(got) != 4 || len(got[2].ID) != 64 {
+	scope := sampleFeed.URL + " "
+	if len(got) != 4 || len(got[2].ID) != len(scope)+64 {
 		t.Fatalf("unexpected items: %+v", got)
 	}
 	got[2].ID = "hash"
 	checkItems(t, got, []Item{
 		wantItem("tag:example.org,2026:a", "Long reads & structural variants", "https://example.org/a",
 			"First paragraph, H2O and p < 0.05. Second.", time.Date(2026, 12, 28, 15, 0, 0, 0, time.UTC)),
-		wantItem("/b", "No guid, only encoded content", "https://example.org/b", "Body text", time.Time{}),
+		wantItem(scope+"/b", "No guid, only encoded content", "https://example.org/b", "Body text", time.Time{}),
 		wantItem("hash", "No guid and no link here", "", "Plain", time.Time{}),
-		wantItem("s", "Script link", "", "", time.Time{}),
+		wantItem(scope+"s", "Script link", "", "", time.Time{}),
 	})
 }
 
@@ -73,6 +74,32 @@ func TestParseRSS1(t *testing.T) {
 		wantItem("https://example.org/r", "An RDF item", "https://example.org/r", "Summary of the item.",
 			time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)),
 	})
+}
+
+func TestItemIDAcrossFeeds(t *testing.T) {
+	for _, tt := range []struct {
+		guid     string
+		wantSame bool
+	}{
+		{"1234", false},
+		{"https://example.org/a", true},
+		{"HTTPS://example.org/a", true},
+		{"tag:example.org,2026:a", true},
+		{"urn:uuid:1", true},
+	} {
+		data := []byte(`<rss><channel><item><title>T</title><guid>` + tt.guid + `</guid></item></channel></rss>`)
+		var ids []string
+		for _, feedURL := range []string{"https://a.example/feed", "https://b.example/feed"} {
+			items, err := parseFeed(data, FeedConfig{Name: "F", URL: feedURL})
+			if err != nil || len(items) != 1 {
+				t.Fatalf("items = %+v, error = %v", items, err)
+			}
+			ids = append(ids, items[0].ID)
+		}
+		if same := ids[0] == ids[1]; same != tt.wantSame {
+			t.Errorf("guid %q: IDs %q, want same = %v", tt.guid, ids, tt.wantSame)
+		}
+	}
 }
 
 func TestParseLatin1(t *testing.T) {

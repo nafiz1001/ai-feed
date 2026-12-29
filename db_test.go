@@ -119,6 +119,41 @@ func TestSaveRunRollsBackOnError(t *testing.T) {
 	}
 }
 
+func TestMigrationAddsFeedToLocalIDs(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "a.db")
+
+	all := migrations
+	t.Cleanup(func() { migrations = all })
+	migrations = all[:1]
+	store := openTestStore(t, path)
+	globalIDs := []string{"https://example.org/a", "HTTP://example.org/b", "tag:example.org,2026:a", "urn:uuid:1"}
+	run := Run{Time: time.Now(), Articles: []ArticleRecord{record("1234", true)}, RetentionDays: 180}
+	for _, id := range globalIDs {
+		run.Articles = append(run.Articles, record(id, true))
+	}
+	if err := store.SaveRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	store.Close()
+
+	migrations = all
+	// The second open must not change the IDs again.
+	openTestStore(t, path).Close()
+	store = openTestStore(t, path)
+	want := []Item{{ID: testFeed.URL + " 1234"}}
+	for _, id := range globalIDs {
+		want = append(want, Item{ID: id})
+	}
+	known, err := store.KnownIDs(ctx, want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(known) != len(want) || countRows(t, store, "sent_at IS NOT NULL") != len(want) {
+		t.Errorf("known = %v, want all of %v", known, want)
+	}
+}
+
 func TestOpenStoreRejectsNewerSchema(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a.db")
 	store := openTestStore(t, path)
