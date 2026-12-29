@@ -113,8 +113,10 @@ A user timer runs only while you are logged in. To run it at other times, use
 - If every notifier fails, nothing is recorded and the next run tries again.
   That run calls the AI provider again.
 - If one of two notifiers fails, the articles count as sent.
-- A feed that fails is logged and the other feeds continue. The exit code is 1
-  only if every feed fails.
+- A feed that fails is logged and the other feeds continue.
+- If every feed fails, for example before the network is ready, the run tries
+  again four times in about four minutes. Then it stops with exit code 1. A dry
+  run does not try again.
 - An article without a date never becomes too old. If it stays in a feed longer
   than `retention_days`, it is ranked again.
 - Feeds in UTF-8, ISO 8859-1 and windows-1252 are supported.

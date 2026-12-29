@@ -23,6 +23,11 @@ import (
 // version goes into the User-Agent. A release build sets it with -ldflags "-X main.version=...".
 var version = "dev"
 
+// fetchRetryWaits are the waits before each new try when every feed fails.
+// After the computer wakes up, a timer can start a run before the network is
+// ready. It is a variable so that a test does not wait.
+var fetchRetryWaits = []time.Duration{10 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute}
+
 type options struct {
 	configPath string
 	dryRun     bool
@@ -126,19 +131,23 @@ func runFeeds(ctx context.Context, cfg Config, dryRun bool, stdout io.Writer, lo
 		}
 	}
 
+	var retryWaits []time.Duration
+	if !dryRun { // The user watches a dry run and can start it again.
+		retryWaits = fetchRetryWaits
+	}
+	results, err := fetchFeedsWithRetry(ctx, cfg.Feeds, states, retryWaits, log)
+	if err != nil {
+		return err
+	}
 	var fetched []Item
 	newStates := make(map[string]FeedState)
-	for _, result := range fetchFeeds(ctx, &http.Client{}, cfg.Feeds, states) {
+	for _, result := range results {
 		if result.Err != nil {
-			log.Error("feed failed", "error", result.Err)
 			continue
 		}
 		log.Debug("fetched a feed", "feed", result.Feed.Name, "articles", len(result.Items), "unchanged", result.NotModified)
 		fetched = append(fetched, result.Items...)
 		newStates[result.Feed.URL] = result.State
-	}
-	if len(newStates) == 0 {
-		return errors.New("every feed failed")
 	}
 
 	known := map[string]bool{}
@@ -192,6 +201,35 @@ func runFeeds(ctx context.Context, cfg Config, dryRun bool, stdout io.Writer, lo
 		records[i] = ArticleRecord{Item: r.Item, Score: r.Score, Reason: r.Reason, Model: r.Model, Sent: i < len(report.Items)}
 	}
 	return store.SaveRun(ctx, Run{Time: now, Articles: records, FeedStates: newStates, RetentionDays: cfg.RetentionDays})
+}
+
+// fetchFeedsWithRetry fetches all feeds again, after each of waits, as long as
+// every feed fails. If one feed succeeds, the network is up, and the next run
+// can get the others.
+func fetchFeedsWithRetry(ctx context.Context, feeds []FeedConfig, states map[string]FeedState, waits []time.Duration, log *slog.Logger) ([]FetchResult, error) {
+	for attempt := 0; ; attempt++ {
+		results := fetchFeeds(ctx, &http.Client{}, feeds, states)
+		succeeded := false
+		for _, result := range results {
+			if result.Err != nil {
+				log.Error("feed failed", "error", result.Err)
+			} else {
+				succeeded = true
+			}
+		}
+		if succeeded {
+			return results, nil
+		}
+		if attempt == len(waits) {
+			return nil, errors.New("every feed failed")
+		}
+		log.Warn("every feed failed, trying again", "wait", waits[attempt])
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(waits[attempt]):
+		}
+	}
 }
 
 func readInterests(path string) (string, error) {

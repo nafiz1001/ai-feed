@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,8 @@ import (
 type world struct {
 	configPath, dbPath string
 	telegramOK         bool
+	feedFailures       int // how many feed requests fail before one succeeds
+	feedCalls          int
 	aiCalls            int
 	sent               []string
 }
@@ -29,6 +32,11 @@ func newWorld(t *testing.T, maxItems int) *world {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/feed", func(rw http.ResponseWriter, r *http.Request) {
+		w.feedCalls++
+		if w.feedCalls <= w.feedFailures {
+			rw.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		if r.Header.Get("If-None-Match") == `"v1"` {
 			rw.WriteHeader(http.StatusNotModified)
 			return
@@ -142,6 +150,41 @@ func TestRunRetriesAfterFailedSend(t *testing.T) {
 	w.run(t, 0)
 	if len(w.sent) != 1 {
 		t.Errorf("messages = %d", len(w.sent))
+	}
+}
+
+func TestRunRetriesWhenEveryFeedFails(t *testing.T) {
+	original := fetchRetryWaits
+	fetchRetryWaits = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { fetchRetryWaits = original })
+
+	for _, tt := range []struct {
+		name                                        string
+		failures, wantCode, wantFeedCalls, wantSent int
+		args                                        []string
+	}{
+		{"network comes up", 2, 0, 3, 1, nil},
+		{"network stays down", 100, 1, 3, 0, nil},
+		{"dry run", 100, 1, 1, 0, []string{"--dry-run"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newWorld(t, 200)
+			w.feedFailures = tt.failures
+			w.run(t, tt.wantCode, tt.args...)
+			if w.feedCalls != tt.wantFeedCalls || w.aiCalls != tt.wantSent || len(w.sent) != tt.wantSent {
+				t.Errorf("feed calls %d, AI calls %d, messages %d", w.feedCalls, w.aiCalls, len(w.sent))
+			}
+		})
+	}
+}
+
+func TestFetchRetryStopsOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	feeds := []FeedConfig{{Name: "F", URL: "http://127.0.0.1:9/feed"}}
+	_, err := fetchFeedsWithRetry(ctx, feeds, nil, []time.Duration{time.Hour}, discardLog)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v", err)
 	}
 }
 
