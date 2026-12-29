@@ -13,7 +13,8 @@ provider, and the report has the newest articles, not sorted.
 With Nix:
 
 ```bash
-nix develop -c go build -o ~/.local/bin/ai-feed .
+nix build
+install -Dm755 result/bin/ai-feed ~/.local/bin/ai-feed
 ```
 
 Without Nix, use Go 1.27 or later:
