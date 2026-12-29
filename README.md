@@ -17,6 +17,9 @@ nix build
 install -Dm755 result/bin/ai-feed ~/.local/bin/ai-feed
 ```
 
+If flakes are not enabled, use `nix-build` in place of `nix build`. For a shell
+with the Go tools, use `nix develop`, or `nix-shell` without flakes.
+
 Without Nix, use Go 1.27 or later:
 
 ```bash
