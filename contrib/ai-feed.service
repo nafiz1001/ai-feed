@@ -1,0 +1,7 @@
+[Unit]
+Description=Rank new feed articles and send the best ones
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/ai-feed/secrets.env
+ExecStart=%h/.local/bin/ai-feed

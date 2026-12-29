@@ -1,0 +1,117 @@
+# ai-feed
+
+ai-feed reads RSS and Atom feeds, asks an AI model to rank the new articles
+against your interests, and sends the best ones by email and Telegram. It is one
+static binary that a systemd timer or cron runs.
+
+Your interests file and the title and summary of each new article go to the AI
+provider that you select.
+
+## Build and install
+
+With Nix:
+
+```bash
+nix develop -c go build -o ~/.local/bin/ai-feed .
+```
+
+Without Nix, use Go 1.27 or later:
+
+```bash
+CGO_ENABLED=0 go build -o ~/.local/bin/ai-feed .
+```
+
+## Configure
+
+```bash
+mkdir -p ~/.config/ai-feed
+cp contrib/config.example.json ~/.config/ai-feed/config.json
+cp contrib/interests.example.md ~/.config/ai-feed/interests.md
+cp contrib/secrets.env.example ~/.config/ai-feed/secrets.env
+chmod 600 ~/.config/ai-feed/secrets.env
+```
+
+Then edit the three files. The config file holds no secrets. An unknown key in
+it is an error.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `feeds` | none | List of `name` and `url`. |
+| `interests_file` | `~/.config/ai-feed/interests.md` | Your interests, in your own words. |
+| `provider` | `anthropic` | `anthropic` or `openai`. |
+| `anthropic.model` | `claude-opus-5-5` | `claude-haiku-5-5` costs less. |
+| `anthropic.effort` | `low` | Use `""` for a model that does not accept effort. |
+| `openai.base_url` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint. |
+| `openai.model` | none | Necessary with `openai`. |
+| `max_items_per_run` | 200 | The newest articles are ranked first. The rest wait. |
+| `batch_size` | 100 | Articles in one AI request. Lower it if an answer is cut off. |
+| `min_score` | 50 | Lowest score (0-100) that is sent. |
+| `top_n` | 20 | Most articles in one report. |
+| `max_item_age_days` | 7 | Older articles are ignored. |
+| `retention_days` | 180 | How long the database keeps an article. |
+| `db_path` | `~/.local/state/ai-feed/ai-feed.db` | SQLite database. |
+| `notify.email` | off | `enabled`, `host`, `port` (587), `username`, `from`, `to`. |
+| `notify.telegram` | off | `enabled`, `chat_id`. |
+
+### Email
+
+Port 465 uses TLS from the start. Other ports use STARTTLS, which only a server
+on `localhost` can leave out. If `username` is set, set `SMTP_PASSWORD`. Some
+providers need an app password here.
+
+### Telegram
+
+1. Send `/newbot` to [@BotFather](https://t.me/BotFather). Put the token in
+   `TELEGRAM_BOT_TOKEN`.
+2. Send any message to your new bot.
+3. Open `https://api.telegram.org/bot<token>/getUpdates` and copy
+   `message.chat.id` to `chat_id`.
+
+## Test
+
+A dry run prints the report. It sends nothing and records nothing. It does call
+the AI provider, which can cost money.
+
+```bash
+set -a; . ~/.config/ai-feed/secrets.env; set +a
+ai-feed --dry-run --verbose
+```
+
+## Schedule
+
+### systemd user timer
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp contrib/ai-feed.service contrib/ai-feed.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now ai-feed.timer
+```
+
+The timer runs daily at 07:00. To read the log:
+
+```bash
+journalctl --user -u ai-feed.service
+```
+
+A user timer runs only while you are logged in. To run it at other times, use
+`loginctl enable-linger`. These units also work on NixOS.
+
+### cron
+
+```cron
+0 7 * * * set -a; . "$HOME/.config/ai-feed/secrets.env"; set +a; "$HOME/.local/bin/ai-feed"
+```
+
+## Behavior
+
+- Each article is ranked one time. All ranked articles go into the database,
+  also those that were not sent. Use their scores to adjust `min_score`.
+- If every notifier fails, nothing is recorded and the next run tries again.
+  That run calls the AI provider again.
+- If one of two notifiers fails, the articles count as sent.
+- A feed that fails is logged and the other feeds continue. The exit code is 1
+  only if every feed fails.
+- An article without a date never becomes too old. If it stays in a feed longer
+  than `retention_days`, it is ranked again.
+- Feeds in UTF-8, ISO 8859-1 and windows-1252 are supported.
