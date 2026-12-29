@@ -25,22 +25,24 @@ const jsonObjectInstruction = "\n\nAnswer with only a JSON object of this form:\
 
 // openAIRanker uses the chat completions endpoint of an OpenAI-compatible API.
 type openAIRanker struct {
-	client  *http.Client
-	baseURL string
-	model   string
-	apiKey  string // empty for endpoints without authentication
-	backoff time.Duration
+	client          *http.Client
+	baseURL         string
+	model           string
+	reasoningEffort string
+	apiKey          string // empty for endpoints without authentication
+	backoff         time.Duration
 	// jsonObjectOnly is set after the endpoint rejected json_schema.
 	jsonObjectOnly bool
 }
 
 func newOpenAIRanker(cfg OpenAIConfig, apiKey string) *openAIRanker {
 	return &openAIRanker{
-		client:  &http.Client{Timeout: openAITimeout},
-		baseURL: strings.TrimSuffix(cfg.BaseURL, "/"),
-		model:   cfg.Model,
-		apiKey:  apiKey,
-		backoff: time.Second,
+		client:          &http.Client{Timeout: openAITimeout},
+		baseURL:         strings.TrimSuffix(cfg.BaseURL, "/"),
+		model:           cfg.Model,
+		reasoningEffort: cfg.ReasoningEffort,
+		apiKey:          apiKey,
+		backoff:         time.Second,
 	}
 }
 
@@ -113,11 +115,16 @@ func (r *openAIRanker) complete(ctx context.Context, system, user string) ([]byt
 		format = map[string]any{"type": "json_object"}
 		system += jsonObjectInstruction
 	}
-	body, err := json.Marshal(map[string]any{
+	request := map[string]any{
 		"model":           r.model,
 		"messages":        []chatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}},
 		"response_format": format,
-	})
+	}
+	// Some endpoints reject the field, so it is sent only on request.
+	if r.reasoningEffort != "" {
+		request["reasoning_effort"] = r.reasoningEffort
+	}
+	body, err := json.Marshal(request)
 	if err != nil {
 		return nil, err
 	}

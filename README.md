@@ -43,6 +43,7 @@ it is an error.
 | `anthropic.effort` | `low` | Use `""` for a model that does not accept effort. |
 | `openai.base_url` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint. |
 | `openai.model` | none | Necessary with `openai`. |
+| `openai.reasoning_effort` | `""` (not sent) | How much a reasoning model thinks. With Ollama, `"none"` asks for no thinking. |
 | `max_items_per_run` | 200 | The newest articles are ranked first. The rest wait. |
 | `batch_size` | 100 | Articles in one AI request. Lower it if an answer is cut off. |
 | `min_score` | 50 | Lowest score (0-100) that is sent. |

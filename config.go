@@ -46,6 +46,8 @@ type AnthropicConfig struct {
 type OpenAIConfig struct {
 	BaseURL string `json:"base_url"`
 	Model   string `json:"model"`
+	// ReasoningEffort is empty for the model's default.
+	ReasoningEffort string `json:"reasoning_effort"`
 }
 
 type NotifyConfig struct {

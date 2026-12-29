@@ -73,6 +73,28 @@ func TestOpenAIRankerRetriesThenSucceeds(t *testing.T) {
 	}
 }
 
+func TestOpenAIRankerSendsReasoningEffortOnlyIfSet(t *testing.T) {
+	for _, effort := range []string{"", "none"} {
+		var body map[string]any
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			writeChatReply(w, "stop", cannedRankings)
+		}))
+		defer server.Close()
+
+		ranker := newOpenAIRanker(OpenAIConfig{BaseURL: server.URL, Model: "m", ReasoningEffort: effort}, "")
+		if _, err := ranker.Rank(context.Background(), "s", "u"); err != nil {
+			t.Fatal(err)
+		}
+		got, sent := body["reasoning_effort"]
+		if sent != (effort != "") || (sent && got != effort) {
+			t.Errorf("effort %q: sent %v, value %v", effort, sent, got)
+		}
+	}
+}
+
 func TestOpenAIRankerFallsBackToJSONObject(t *testing.T) {
 	ranker, requests := openAIServer(t, func(w http.ResponseWriter, _ int, req chatRequest) {
 		if req.ResponseFormat.Type == "json_schema" {
