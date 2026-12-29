@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +19,18 @@ type Ranker interface {
 	// Rank returns errBatchRejected (wrapped) if the model answered but
 	// gave no usable ranking for this batch.
 	Rank(ctx context.Context, system, user string) (RankResponse, error)
+}
+
+// newRanker returns the provider that the config selects. API keys come from
+// the environment.
+func newRanker(cfg Config) (Ranker, error) {
+	switch cfg.Provider {
+	case providerAnthropic:
+		return newAnthropicRanker(cfg.Anthropic), nil
+	case providerOpenAI:
+		return newOpenAIRanker(cfg.OpenAI, os.Getenv("OPENAI_API_KEY")), nil
+	}
+	return nil, fmt.Errorf("unknown provider %q", cfg.Provider)
 }
 
 type RankResponse struct {
