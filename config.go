@@ -73,7 +73,7 @@ type TelegramConfig struct {
 
 func defaultConfig() Config {
 	return Config{
-		InterestsFile:  "~/.config/ai-feed/interests.md",
+		InterestsFile:  filepath.Join(xdgBaseDir("XDG_CONFIG_HOME", "~/.config"), "ai-feed", "interests.md"),
 		Provider:       providerAnthropic,
 		Anthropic:      AnthropicConfig{Model: "claude-opus-5-5", Effort: "low"},
 		OpenAI:         OpenAIConfig{BaseURL: "https://api.openai.com/v1"},
@@ -83,18 +83,18 @@ func defaultConfig() Config {
 		TopN:           20,
 		MaxItemAgeDays: 7,
 		RetentionDays:  180,
-		DBPath:         defaultDBPath(),
+		DBPath:         filepath.Join(xdgBaseDir("XDG_STATE_HOME", "~/.local/state"), "ai-feed", "ai-feed.db"),
 		Notify:         NotifyConfig{Email: EmailConfig{Port: 587}},
 	}
 }
 
-func defaultDBPath() string {
-	stateHome := os.Getenv("XDG_STATE_HOME")
+func xdgBaseDir(variable, fallback string) string {
+	dir := os.Getenv(variable)
 	// The XDG specification says to ignore a relative path.
-	if !filepath.IsAbs(stateHome) {
-		stateHome = "~/.local/state"
+	if !filepath.IsAbs(dir) {
+		return fallback
 	}
-	return filepath.Join(stateHome, "ai-feed", "ai-feed.db")
+	return dir
 }
 
 // loadConfig reads the config file over the defaults, so an explicit zero

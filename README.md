@@ -36,13 +36,16 @@ cp contrib/secrets.env.example ~/.config/ai-feed/secrets.env
 chmod 600 ~/.config/ai-feed/secrets.env
 ```
 
+If you set `XDG_CONFIG_HOME`, use that folder in place of `~/.config` for
+`config.json` and `interests.md`.
+
 Then edit the three files. The config file holds no secrets. An unknown key in
 it is an error.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `feeds` | none | List of `name` and `url`. |
-| `interests_file` | `~/.config/ai-feed/interests.md` | Your interests, in your own words. |
+| `interests_file` | `$XDG_CONFIG_HOME/ai-feed/interests.md` | Your interests, in your own words. Without `XDG_CONFIG_HOME`, the folder is `~/.config`. |
 | `provider` | `anthropic` | `anthropic`, `openai` or `none`. |
 | `anthropic.model` | `claude-opus-5-5` | `claude-haiku-5-5` costs less. |
 | `anthropic.effort` | `low` | Use `""` for a model that does not accept effort. |

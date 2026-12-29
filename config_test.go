@@ -20,6 +20,7 @@ const minimalFeeds = `"feeds": [{"name": "A", "url": "https://example.org/feed"}
 
 func TestLoadConfigAppliesDefaultsAndExpandsHome(t *testing.T) {
 	t.Setenv("HOME", "/home/tester")
+	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("XDG_STATE_HOME", "")
 	cfg, err := loadConfig(writeConfig(t, `{`+minimalFeeds+`, "min_score": 0}`))
 	if err != nil {
@@ -31,8 +32,34 @@ func TestLoadConfigAppliesDefaultsAndExpandsHome(t *testing.T) {
 	if cfg.MinScore != 0 {
 		t.Errorf("explicit min_score 0 was replaced by %d", cfg.MinScore)
 	}
+	if want := "/home/tester/.config/ai-feed/interests.md"; cfg.InterestsFile != want {
+		t.Errorf("interests_file = %q, want %q", cfg.InterestsFile, want)
+	}
 	if want := "/home/tester/.local/state/ai-feed/ai-feed.db"; cfg.DBPath != want {
 		t.Errorf("db_path = %q, want %q", cfg.DBPath, want)
+	}
+}
+
+func TestLoadConfigInterestsFile(t *testing.T) {
+	tests := []struct {
+		name, configHome, content, want string
+	}{
+		{"absolute config home", "/srv/config", `{` + minimalFeeds + `}`, "/srv/config/ai-feed/interests.md"},
+		{"relative config home", "config", `{` + minimalFeeds + `}`, "/home/tester/.config/ai-feed/interests.md"},
+		{"explicit interests_file", "/srv/config", `{` + minimalFeeds + `, "interests_file": "~/my.md"}`, "/home/tester/my.md"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("HOME", "/home/tester")
+			t.Setenv("XDG_CONFIG_HOME", tt.configHome)
+			cfg, err := loadConfig(writeConfig(t, tt.content))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.InterestsFile != tt.want {
+				t.Errorf("interests_file = %q, want %q", cfg.InterestsFile, tt.want)
+			}
+		})
 	}
 }
 

@@ -3,7 +3,6 @@
     { "name": "Nature Genetics", "url": "https://www.nature.com/ng.rss" },
     { "name": "bioRxiv Genomics", "url": "https://connect.biorxiv.org/biorxiv_xml.php?subject=genomics" }
   ],
-  "interests_file": "~/.config/ai-feed/interests.md",
   "provider": "anthropic",
   "anthropic": { "model": "claude-opus-5-5", "effort": "low" },
   "openai": { "base_url": "https://api.openai.com/v1", "model": "your-model-name" },
