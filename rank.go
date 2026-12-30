@@ -41,8 +41,8 @@ type RankResponse struct {
 // Ranking is one element of the model's answer.
 type Ranking struct {
 	ID     string `json:"id"`
-	Score  int    `json:"score"`
 	Reason string `json:"reason"`
+	Score  int    `json:"score"`
 }
 
 // RankedItem is an article with its score.
@@ -57,6 +57,8 @@ var errBatchRejected = errors.New("the model gave no usable ranking")
 
 // rankingSchema constrains the answer. Structured outputs do not support
 // numeric limits, so mergeRankings enforces the score range.
+// A model writes the properties in this order. The reason comes first, so that
+// the score follows from it.
 var rankingSchema = json.RawMessage(`{
   "type": "object",
   "properties": {
@@ -66,10 +68,10 @@ var rankingSchema = json.RawMessage(`{
         "type": "object",
         "properties": {
           "id": {"type": "string"},
-          "score": {"type": "integer"},
-          "reason": {"type": "string"}
+          "reason": {"type": "string"},
+          "score": {"type": "integer"}
         },
-        "required": ["id", "score", "reason"],
+        "required": ["id", "reason", "score"],
         "additionalProperties": false
       }
     }

@@ -21,7 +21,7 @@ const (
 // jsonObjectInstruction replaces the schema for endpoints without
 // json_schema support. These endpoints also need the word "JSON" in a message.
 const jsonObjectInstruction = "\n\nAnswer with only a JSON object of this form:\n" +
-	`{"rankings": [{"id": "i0", "score": 0, "reason": "..."}]}`
+	`{"rankings": [{"id": "i0", "reason": "...", "score": 0}]}`
 
 // openAIRanker uses the chat completions endpoint of an OpenAI-compatible API.
 type openAIRanker struct {

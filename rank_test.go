@@ -86,6 +86,18 @@ func TestRankItemsMissingIDAndFailures(t *testing.T) {
 	}
 }
 
+func TestReasonComesBeforeScore(t *testing.T) {
+	for name, text := range map[string]string{
+		"schema":                string(rankingSchema),
+		"jsonObjectInstruction": jsonObjectInstruction,
+	} {
+		reason, score := strings.Index(text, `"reason"`), strings.Index(text, `"score"`)
+		if reason < 0 || score < reason {
+			t.Errorf("%s: reason at %d, score at %d", name, reason, score)
+		}
+	}
+}
+
 func TestTopItems(t *testing.T) {
 	ranked := []RankedItem{{Score: 90}, {Score: 70}, {Score: 40}}
 	for _, tt := range []struct{ minScore, topN, want int }{
