@@ -21,6 +21,7 @@ const (
 
 type Config struct {
 	Feeds          []FeedConfig    `json:"feeds"`
+	UserAgent      string          `json:"user_agent"`
 	InterestsFile  string          `json:"interests_file"`
 	Provider       string          `json:"provider"`
 	Anthropic      AnthropicConfig `json:"anthropic"`
@@ -73,6 +74,8 @@ type TelegramConfig struct {
 
 func defaultConfig() Config {
 	return Config{
+		// Some feed servers reject clients that are not a browser.
+		UserAgent:      "Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0",
 		InterestsFile:  filepath.Join(xdgBaseDir("XDG_CONFIG_HOME", "~/.config"), "ai-feed", "interests.md"),
 		Provider:       providerAnthropic,
 		Anthropic:      AnthropicConfig{Model: "claude-opus-5-5", Effort: "low"},
@@ -162,6 +165,9 @@ func (c Config) validate() error {
 		seen[f.URL] = true
 	}
 
+	if c.UserAgent == "" {
+		fail("user_agent is empty")
+	}
 	if c.InterestsFile == "" {
 		fail("interests_file is empty")
 	}

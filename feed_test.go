@@ -132,6 +132,9 @@ func TestFetchFeeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("User-Agent"); got != "test-agent" {
+			t.Errorf("%s: User-Agent = %q", r.URL.Path, got)
+		}
 		switch {
 		case r.URL.Path == "/broken":
 			w.WriteHeader(http.StatusInternalServerError)
@@ -154,7 +157,7 @@ func TestFetchFeeds(t *testing.T) {
 		{Name: "large", URL: server.URL + "/large"},
 	}
 	states := map[string]FeedState{feeds[1].URL: {ETag: `"v1"`}}
-	results := fetchFeeds(context.Background(), server.Client(), feeds, states)
+	results := fetchFeeds(context.Background(), server.Client(), "test-agent", feeds, states)
 
 	if r := results[0]; r.Err != nil || len(r.Items) != 1 || r.State.ETag != `"v1"` || r.State.LastModified == "" {
 		t.Errorf("new feed: %+v", r)

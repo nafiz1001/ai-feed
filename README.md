@@ -45,6 +45,7 @@ it is an error.
 | Key | Default | Meaning |
 |---|---|---|
 | `feeds` | none | List of `name` and `url`. |
+| `user_agent` | a Firefox value | User-Agent of the feed requests. Some servers reject clients that are not a browser. If a server rejects the default, try the value of a newer browser. |
 | `interests_file` | `$XDG_CONFIG_HOME/ai-feed/interests.md` | Your interests, in your own words. Without `XDG_CONFIG_HOME`, the folder is `~/.config`. |
 | `provider` | `anthropic` | `anthropic`, `openai` or `none`. |
 | `anthropic.model` | `claude-opus-5-5` | `claude-haiku-5-5` costs less. |

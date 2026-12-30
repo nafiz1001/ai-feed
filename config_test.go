@@ -29,6 +29,9 @@ func TestLoadConfigAppliesDefaultsAndExpandsHome(t *testing.T) {
 	if cfg.Provider != providerAnthropic || cfg.TopN != 20 {
 		t.Errorf("defaults not applied: provider %q, top_n %d", cfg.Provider, cfg.TopN)
 	}
+	if !strings.HasPrefix(cfg.UserAgent, "Mozilla/5.0 ") || !strings.Contains(cfg.UserAgent, " Firefox/") {
+		t.Errorf("user_agent = %q, want a Firefox value", cfg.UserAgent)
+	}
 	if cfg.MinScore != 0 {
 		t.Errorf("explicit min_score 0 was replaced by %d", cfg.MinScore)
 	}
@@ -95,6 +98,7 @@ func TestLoadConfigRejects(t *testing.T) {
 		{"trailing data", `{` + minimalFeeds + `} {}`, "unexpected data"},
 		{"bad feed URL", `{"feeds": [{"name": "A", "url": "file:///etc/passwd"}]}`, "not an http"},
 		{"duplicate feed", `{"feeds": [{"name": "A", "url": "https://e.org"}, {"name": "B", "url": "https://e.org"}]}`, "listed twice"},
+		{"empty user agent", `{` + minimalFeeds + `, "user_agent": ""}`, "user_agent"},
 		{"unknown provider", `{` + minimalFeeds + `, "provider": "x"}`, "provider"},
 		{"openai without model", `{` + minimalFeeds + `, "provider": "openai"}`, "openai.model"},
 		{"score range", `{` + minimalFeeds + `, "min_score": 101}`, "min_score"},

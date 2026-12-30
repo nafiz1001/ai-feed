@@ -20,7 +20,8 @@ import (
 	"time"
 )
 
-// version goes into the User-Agent. A release build sets it with -ldflags "-X main.version=...".
+// version goes into the User-Agent of requests to an OpenAI-compatible endpoint.
+// A release build sets it with -ldflags "-X main.version=...".
 var version = "dev"
 
 // fetchRetryWaits are the waits before each new try when every feed fails.
@@ -139,7 +140,7 @@ func runFeeds(ctx context.Context, cfg Config, dryRun bool, stdout io.Writer, lo
 	if !dryRun { // The user watches a dry run and can start it again.
 		retryWaits = fetchRetryWaits
 	}
-	results, err := fetchFeedsWithRetry(ctx, cfg.Feeds, states, retryWaits, log)
+	results, err := fetchFeedsWithRetry(ctx, cfg.UserAgent, cfg.Feeds, states, retryWaits, log)
 	if err != nil {
 		return err
 	}
@@ -217,9 +218,9 @@ func runFeeds(ctx context.Context, cfg Config, dryRun bool, stdout io.Writer, lo
 // fetchFeedsWithRetry fetches all feeds again, after each of waits, as long as
 // every feed fails. If one feed succeeds, the network is up, and the next run
 // can get the others.
-func fetchFeedsWithRetry(ctx context.Context, feeds []FeedConfig, states map[string]FeedState, waits []time.Duration, log *slog.Logger) ([]FetchResult, error) {
+func fetchFeedsWithRetry(ctx context.Context, userAgent string, feeds []FeedConfig, states map[string]FeedState, waits []time.Duration, log *slog.Logger) ([]FetchResult, error) {
 	for attempt := 0; ; attempt++ {
-		results := fetchFeeds(ctx, &http.Client{}, feeds, states)
+		results := fetchFeeds(ctx, &http.Client{}, userAgent, feeds, states)
 		succeeded := false
 		for _, result := range results {
 			if result.Err != nil {

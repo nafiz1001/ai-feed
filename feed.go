@@ -53,7 +53,7 @@ type FetchResult struct {
 
 // fetchFeeds returns one result for each feed, in the order of feeds.
 // A feed that fails does not stop the others.
-func fetchFeeds(ctx context.Context, client *http.Client, feeds []FeedConfig, states map[string]FeedState) []FetchResult {
+func fetchFeeds(ctx context.Context, client *http.Client, userAgent string, feeds []FeedConfig, states map[string]FeedState) []FetchResult {
 	results := make([]FetchResult, len(feeds))
 	slots := make(chan struct{}, fetchWorkers)
 	var wg sync.WaitGroup
@@ -61,14 +61,14 @@ func fetchFeeds(ctx context.Context, client *http.Client, feeds []FeedConfig, st
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			results[i] = fetchFeed(ctx, client, feed, states[feed.URL])
+			results[i] = fetchFeed(ctx, client, userAgent, feed, states[feed.URL])
 		})
 	}
 	wg.Wait()
 	return results
 }
 
-func fetchFeed(ctx context.Context, client *http.Client, feed FeedConfig, state FeedState) FetchResult {
+func fetchFeed(ctx context.Context, client *http.Client, userAgent string, feed FeedConfig, state FeedState) FetchResult {
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 
@@ -82,7 +82,7 @@ func fetchFeed(ctx context.Context, client *http.Client, feed FeedConfig, state 
 	if err != nil {
 		return fail(err)
 	}
-	req.Header.Set("User-Agent", "ai-feed/"+version)
+	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Accept", "application/rss+xml, application/atom+xml, application/rdf+xml, application/xml, text/xml")
 	if state.ETag != "" {
 		req.Header.Set("If-None-Match", state.ETag)

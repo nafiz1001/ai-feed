@@ -185,7 +185,7 @@ func TestFetchRetryStopsOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	feeds := []FeedConfig{{Name: "F", URL: "http://127.0.0.1:9/feed"}}
-	_, err := fetchFeedsWithRetry(ctx, feeds, nil, []time.Duration{time.Hour}, discardLog)
+	_, err := fetchFeedsWithRetry(ctx, "test-agent", feeds, nil, []time.Duration{time.Hour}, discardLog)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("error = %v", err)
 	}
