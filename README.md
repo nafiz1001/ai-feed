@@ -141,8 +141,8 @@ A user timer runs only while you are logged in. To run it at other times, use
   also those that were not sent. Use their scores to adjust `min_score`.
 - If the model skips articles, they are sent to it one more time. If it gives no
   usable answer for a batch, for example a refusal or a cut-off answer, the
-  batch is split in two, so that one article does not block the others. If
-  both halves fail too, the split stops.
+  batch is split in two, again and again, so that one article does not block the
+  others. If two splits in a row give only failures, the split stops.
 - An article without a score is logged and does not go into the database. A
   later run tries it again while it is in its feed and not too old.
 - An article in two feeds is sent one time if its ID is a URL, a `tag:` or a

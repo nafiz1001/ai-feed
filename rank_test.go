@@ -84,7 +84,7 @@ func TestRankItemsMissingIDAndFailures(t *testing.T) {
 
 // titleRanker answers by the article titles in the prompt.
 type titleRanker struct {
-	// A batch with this title is rejected.
+	// A batch with one of these one-letter titles is rejected.
 	refused string
 	// skips is how many times the answer leaves out a title.
 	skips    map[string]int
@@ -101,7 +101,7 @@ func (r *titleRanker) Rank(_ context.Context, _, user string) (RankResponse, err
 	}
 	var response RankResponse
 	for _, a := range articles {
-		if a.Title == r.refused {
+		if strings.Contains(r.refused, a.Title) {
 			return RankResponse{}, errBatchRejected
 		}
 		if r.skips[a.Title] > 0 {
@@ -139,6 +139,8 @@ func TestRankItemsUnscored(t *testing.T) {
 	}{
 		// The batch of 8, then two halves at each of three splits.
 		{"one refused article", titleRanker{refused: "f"}, "abcdegh", 7},
+		// The batch of 8, two halves, then two splits for each half.
+		{"one refused article in each half", titleRanker{refused: "bf"}, "acdegh", 11},
 		{"skipped one time", titleRanker{skips: map[string]int{"c": 1}}, "abcdefgh", 2},
 		{"skipped two times", titleRanker{skips: map[string]int{"c": 2}}, "abdefgh", 2},
 	} {
@@ -155,10 +157,11 @@ func TestRankItemsUnscored(t *testing.T) {
 }
 
 func TestRankItemsModelRejectsEverything(t *testing.T) {
-	ranker := &fakeRanker{responses: make([]RankResponse, 6), errs: slices.Repeat([]error{errBatchRejected}, 6)}
-	_, err := rankItems(context.Background(), ranker, "", titledItems("abcdefgh"), 4, discardLog)
-	if !errors.Is(err, errBatchRejected) || len(ranker.prompts) != 6 {
-		t.Errorf("error = %v after %d requests, want a rejection after 3 for each batch", err, len(ranker.prompts))
+	ranker := &titleRanker{refused: "abcdefghijklmnop"}
+	_, err := rankItems(context.Background(), ranker, "", titledItems("abcdefghijklmnop"), 8, discardLog)
+	// For each batch: the batch, two halves and four quarters.
+	if !errors.Is(err, errBatchRejected) || ranker.requests != 14 {
+		t.Errorf("error = %v after %d requests, want a rejection after 7 for each batch", err, ranker.requests)
 	}
 }
 

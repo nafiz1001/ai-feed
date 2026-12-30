@@ -145,7 +145,7 @@ func rankItems(ctx context.Context, ranker Ranker, interests string, items []Ite
 		if errors.Is(err, errBatchRejected) {
 			log.Error("rejected a batch", "articles", len(batch), "error", err)
 			rejected = err
-			batchRanked, err = rankHalves(ctx, ranker, interests, batch, log)
+			batchRanked, err = rankHalves(ctx, ranker, interests, batch, false, log)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("rank articles: %w", err)
@@ -162,9 +162,12 @@ func rankItems(ctx context.Context, ranker Ranker, interests string, items []Ite
 }
 
 // rankHalves ranks the two halves of a rejected batch, so that one article
-// cannot block the others. If the model rejects both halves too, the cause is
-// probably the model and not one article, so it stops. This limits the requests.
-func rankHalves(ctx context.Context, ranker Ranker, interests string, batch []Item, log *slog.Logger) ([]RankedItem, error) {
+// cannot block the others. If the model rejects both halves, each half can have
+// its own bad article, so it splits them again. If both parts of such a half are
+// rejected too, the cause is probably the model, so it stops. This limits the
+// requests. siblingRejected tells that the other half of the split that made
+// this batch was rejected too.
+func rankHalves(ctx context.Context, ranker Ranker, interests string, batch []Item, siblingRejected bool, log *slog.Logger) ([]RankedItem, error) {
 	if len(batch) == 1 {
 		logUnscored(batch, log)
 		return nil, nil
@@ -183,7 +186,8 @@ func rankHalves(ctx context.Context, ranker Ranker, interests string, batch []It
 		}
 		ranked = append(ranked, halfRanked...)
 	}
-	if rejected[0] && rejected[1] {
+	bothRejected := rejected[0] && rejected[1]
+	if bothRejected && siblingRejected {
 		logUnscored(batch, log)
 		return nil, nil
 	}
@@ -191,7 +195,7 @@ func rankHalves(ctx context.Context, ranker Ranker, interests string, batch []It
 		if !rejected[i] {
 			continue
 		}
-		halfRanked, err := rankHalves(ctx, ranker, interests, half, log)
+		halfRanked, err := rankHalves(ctx, ranker, interests, half, bothRejected, log)
 		if err != nil {
 			return nil, err
 		}
