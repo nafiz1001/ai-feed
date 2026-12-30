@@ -7,7 +7,7 @@
   "anthropic": { "model": "claude-opus-5-5", "effort": "low" },
   "openai": { "base_url": "https://api.openai.com/v1", "model": "your-model-name" },
   "max_items_per_run": 200,
-  "batch_size": 100,
+  "batch_size": 20,
   "min_score": 50,
   "top_n": 20,
   "max_item_age_days": 7,

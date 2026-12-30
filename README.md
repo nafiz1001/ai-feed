@@ -48,12 +48,12 @@ it is an error.
 | `interests_file` | `$XDG_CONFIG_HOME/ai-feed/interests.md` | Your interests, in your own words. Without `XDG_CONFIG_HOME`, the folder is `~/.config`. |
 | `provider` | `anthropic` | `anthropic`, `openai` or `none`. |
 | `anthropic.model` | `claude-opus-5-5` | `claude-haiku-5-5` costs less. |
-| `anthropic.effort` | `low` | Use `""` for a model that does not accept effort. |
+| `anthropic.effort` | `low` | With `claude-haiku-5-5`, try `medium`. Use `""` for a model that does not accept effort, such as Claude Haiku 4.5. |
 | `openai.base_url` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint. |
 | `openai.model` | none | Necessary with `openai`. |
 | `openai.reasoning_effort` | `""` (not sent) | How much a reasoning model thinks. With Ollama, `"none"` asks for no thinking. |
 | `max_items_per_run` | 200 | The newest articles are ranked first. The rest wait. |
-| `batch_size` | 100 | Articles in one AI request. Lower it if an answer is cut off. |
+| `batch_size` | 20 | Articles in one AI request. Small models need small batches. With a context of 4096 tokens, use 10 or less. Lower it if an answer is cut off. |
 | `min_score` | 50 | Lowest score (0-100) that is sent. |
 | `top_n` | 20 | Most articles in one report. |
 | `max_item_age_days` | 7 | Older articles are ignored. |

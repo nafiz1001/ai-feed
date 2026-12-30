@@ -78,7 +78,7 @@ func defaultConfig() Config {
 		Anthropic:      AnthropicConfig{Model: "claude-opus-5-5", Effort: "low"},
 		OpenAI:         OpenAIConfig{BaseURL: "https://api.openai.com/v1"},
 		MaxItemsPerRun: 200,
-		BatchSize:      100,
+		BatchSize:      20,
 		MinScore:       50,
 		TopN:           20,
 		MaxItemAgeDays: 7,
