@@ -135,27 +135,22 @@ func parseRankings(text string) ([]Ranking, error) {
 }
 
 // rankItems scores the items in batches and returns them sorted, best first.
-// The items of a rejected batch are not in the result, so a later run can try
-// them again. Any other error stops the ranking.
+// An item without a score is not in the result, so a later run can try it again.
+// An error other than a rejected batch stops the ranking.
 func rankItems(ctx context.Context, ranker Ranker, interests string, items []Item, batchSize int, log *slog.Logger) ([]RankedItem, error) {
 	var ranked []RankedItem
 	var rejected error
 	for batch := range slices.Chunk(items, batchSize) {
-		prompt, err := userPrompt(interests, batch)
-		if err != nil {
-			return nil, fmt.Errorf("build prompt: %w", err)
-		}
-		log.Debug("ranking a batch", "articles", len(batch))
-		response, err := ranker.Rank(ctx, rankingSystemPrompt, prompt)
+		batchRanked, err := rankWithRetry(ctx, ranker, interests, batch, log)
 		if errors.Is(err, errBatchRejected) {
-			log.Error("skipped a batch", "articles", len(batch), "error", err)
+			log.Error("rejected a batch", "articles", len(batch), "error", err)
 			rejected = err
-			continue
+			batchRanked, err = rankHalves(ctx, ranker, interests, batch, log)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("rank articles: %w", err)
 		}
-		ranked = append(ranked, mergeRankings(batch, response, log)...)
+		ranked = append(ranked, batchRanked...)
 	}
 	if len(ranked) == 0 && rejected != nil {
 		return nil, fmt.Errorf("rank articles: every batch failed: %w", rejected)
@@ -166,22 +161,105 @@ func rankItems(ctx context.Context, ranker Ranker, interests string, items []Ite
 	return ranked, nil
 }
 
-// mergeRankings joins the answer to the batch. An article that the model left
-// out gets score 0, and an unknown ID is ignored.
-func mergeRankings(batch []Item, response RankResponse, log *slog.Logger) []RankedItem {
+// rankHalves ranks the two halves of a rejected batch, so that one article
+// cannot block the others. If the model rejects both halves too, the cause is
+// probably the model and not one article, so it stops. This limits the requests.
+func rankHalves(ctx context.Context, ranker Ranker, interests string, batch []Item, log *slog.Logger) ([]RankedItem, error) {
+	if len(batch) == 1 {
+		logUnscored(batch, log)
+		return nil, nil
+	}
+	halves := [2][]Item{batch[:len(batch)/2], batch[len(batch)/2:]}
+	var ranked []RankedItem
+	var rejected [2]bool
+	for i, half := range halves {
+		halfRanked, err := rankWithRetry(ctx, ranker, interests, half, log)
+		if errors.Is(err, errBatchRejected) {
+			rejected[i] = true
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		ranked = append(ranked, halfRanked...)
+	}
+	if rejected[0] && rejected[1] {
+		logUnscored(batch, log)
+		return nil, nil
+	}
+	for i, half := range halves {
+		if !rejected[i] {
+			continue
+		}
+		halfRanked, err := rankHalves(ctx, ranker, interests, half, log)
+		if err != nil {
+			return nil, err
+		}
+		ranked = append(ranked, halfRanked...)
+	}
+	return ranked, nil
+}
+
+// rankWithRetry ranks the batch and asks one more time about the articles that
+// the model skipped. It returns errBatchRejected only for the first request.
+func rankWithRetry(ctx context.Context, ranker Ranker, interests string, batch []Item, log *slog.Logger) ([]RankedItem, error) {
+	ranked, skipped, err := requestRanking(ctx, ranker, interests, batch, log)
+	if err != nil || len(skipped) == 0 {
+		return ranked, err
+	}
+	log.Warn("the model skipped articles, asking again", "articles", len(skipped))
+	again, stillSkipped, err := requestRanking(ctx, ranker, interests, skipped, log)
+	if errors.Is(err, errBatchRejected) {
+		logUnscored(skipped, log)
+		return ranked, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	logUnscored(stillSkipped, log)
+	return append(ranked, again...), nil
+}
+
+// requestRanking sends one request for the batch. skipped has the articles that
+// the answer leaves out.
+func requestRanking(ctx context.Context, ranker Ranker, interests string, batch []Item, log *slog.Logger) (ranked []RankedItem, skipped []Item, err error) {
+	prompt, err := userPrompt(interests, batch)
+	if err != nil {
+		return nil, nil, fmt.Errorf("build prompt: %w", err)
+	}
+	log.Debug("ranking a batch", "articles", len(batch))
+	response, err := ranker.Rank(ctx, rankingSystemPrompt, prompt)
+	if err != nil {
+		return nil, nil, err
+	}
+	ranked, skipped = mergeRankings(batch, response)
+	if len(ranked) == 0 {
+		return nil, nil, fmt.Errorf("%w: no ranking for an article of the batch", errBatchRejected)
+	}
+	return ranked, skipped, nil
+}
+
+// mergeRankings joins the answer to the batch. An unknown ID is ignored.
+func mergeRankings(batch []Item, response RankResponse) (ranked []RankedItem, skipped []Item) {
 	byID := make(map[string]Ranking, len(response.Rankings))
 	for _, r := range response.Rankings {
 		byID[r.ID] = r
 	}
-	ranked := make([]RankedItem, len(batch))
 	for i, item := range batch {
 		r, ok := byID[shortID(i)]
 		if !ok {
-			log.Warn("the model did not score an article", "title", item.Title)
+			skipped = append(skipped, item)
+			continue
 		}
-		ranked[i] = RankedItem{Item: item, Score: min(max(r.Score, 0), 100), Reason: r.Reason, Model: response.Model}
+		ranked = append(ranked, RankedItem{Item: item, Score: min(max(r.Score, 0), 100), Reason: r.Reason, Model: response.Model})
 	}
-	return ranked
+	return ranked, skipped
+}
+
+func logUnscored(items []Item, log *slog.Logger) {
+	for _, item := range items {
+		log.Warn("an article stays without a score", "title", item.Title)
+	}
 }
 
 // unrankedModel is the model of an article that no AI scored.

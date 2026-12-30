@@ -193,9 +193,10 @@ func runFeeds(ctx context.Context, cfg Config, dryRun bool, stdout io.Writer, lo
 		}
 	}
 
-	// A feed with an article that was not ranked (over the limit, in a
-	// rejected batch, or past top_n without AI) keeps its old validators. With
-	// the new ones, the server would answer 304 and the article would be lost.
+	// A feed with an article that was not ranked (over the limit, without a
+	// score from the model, or past top_n without AI) keeps its old validators.
+	// With the new ones, the server would answer 304 and the article would be
+	// lost.
 	isRanked := make(map[string]bool, len(ranked))
 	for _, r := range ranked {
 		isRanked[r.Item.ID] = true

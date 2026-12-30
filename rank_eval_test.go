@@ -79,8 +79,7 @@ func TestRankingEval(t *testing.T) {
 	var inRange, wronglySent, wronglySkipped, unscored int
 	for i, c := range cases {
 		r, ok := byID[items[i].ID]
-		// A score of 0 without a reason is an article that the model left out.
-		if !ok || (r.Score == 0 && r.Reason == "") {
+		if !ok {
 			unscored++
 			t.Logf("no score (want %d-%d): %s", c.Min, c.Max, c.Title)
 			continue

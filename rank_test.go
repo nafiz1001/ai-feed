@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -42,11 +43,12 @@ func TestRankItems(t *testing.T) {
 	ranker := &fakeRanker{
 		responses: []RankResponse{
 			{Model: "m", Rankings: []Ranking{{ID: "i0", Score: 80}, {ID: "i1", Score: 80}}},
-			{},
+			// The batch of c and d, then each of its halves.
+			{}, {}, {},
 			// Out of range score and unknown ID.
 			{Model: "m", Rankings: []Ranking{{ID: "i0", Score: 500}, {ID: "i9", Score: 99}}},
 		},
-		errs: []error{nil, errBatchRejected, nil},
+		errs: []error{nil, errBatchRejected, errBatchRejected, errBatchRejected, nil},
 	}
 	ranked, err := rankItems(context.Background(), ranker, "genomics", items, 2, discardLog)
 	if err != nil {
@@ -69,20 +71,94 @@ func TestRankItemsMissingIDAndFailures(t *testing.T) {
 	ctx := context.Background()
 	items := []Item{{ID: "a"}, {ID: "b"}}
 
-	ranker := &fakeRanker{responses: []RankResponse{{Rankings: []Ranking{{ID: "i1", Score: 60}}}}, errs: []error{nil}}
-	ranked, err := rankItems(ctx, ranker, "", items, 10, discardLog)
-	if err != nil || len(ranked) != 2 || ranked[1].Item.ID != "a" || ranked[1].Score != 0 {
-		t.Errorf("ranked = %+v, error = %v", ranked, err)
-	}
-
 	for name, errs := range map[string][]error{
 		"all batches rejected": {errBatchRejected, errBatchRejected},
 		"API error":            {errors.New("no network"), nil},
 	} {
-		ranker = &fakeRanker{responses: make([]RankResponse, 2), errs: errs}
+		ranker := &fakeRanker{responses: make([]RankResponse, 2), errs: errs}
 		if _, err := rankItems(ctx, ranker, "", items, 1, discardLog); err == nil {
 			t.Errorf("%s: want an error", name)
 		}
+	}
+}
+
+// titleRanker answers by the article titles in the prompt.
+type titleRanker struct {
+	// A batch with this title is rejected.
+	refused string
+	// skips is how many times the answer leaves out a title.
+	skips    map[string]int
+	requests int
+}
+
+func (r *titleRanker) Rank(_ context.Context, _, user string) (RankResponse, error) {
+	r.requests++
+	_, data, _ := strings.Cut(user, "<articles>\n")
+	data, _, _ = strings.Cut(data, "\n</articles>")
+	var articles []promptArticle
+	if err := json.Unmarshal([]byte(data), &articles); err != nil {
+		return RankResponse{}, err
+	}
+	var response RankResponse
+	for _, a := range articles {
+		if a.Title == r.refused {
+			return RankResponse{}, errBatchRejected
+		}
+		if r.skips[a.Title] > 0 {
+			r.skips[a.Title]--
+			continue
+		}
+		response.Rankings = append(response.Rankings, Ranking{ID: a.ID, Score: 60})
+	}
+	return response, nil
+}
+
+func titledItems(titles string) []Item {
+	var items []Item
+	for _, title := range strings.Split(titles, "") {
+		items = append(items, Item{ID: title, Title: title})
+	}
+	return items
+}
+
+func rankedIDs(ranked []RankedItem) string {
+	var ids []string
+	for _, r := range ranked {
+		ids = append(ids, r.Item.ID)
+	}
+	slices.Sort(ids)
+	return strings.Join(ids, "")
+}
+
+func TestRankItemsUnscored(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		ranker       titleRanker
+		want         string
+		wantRequests int
+	}{
+		// The batch of 8, then two halves at each of three splits.
+		{"one refused article", titleRanker{refused: "f"}, "abcdegh", 7},
+		{"skipped one time", titleRanker{skips: map[string]int{"c": 1}}, "abcdefgh", 2},
+		{"skipped two times", titleRanker{skips: map[string]int{"c": 2}}, "abdefgh", 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ranked, err := rankItems(context.Background(), &tt.ranker, "", titledItems("abcdefgh"), 8, discardLog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := rankedIDs(ranked); got != tt.want || tt.ranker.requests != tt.wantRequests {
+				t.Errorf("ranked %q in %d requests, want %q in %d", got, tt.ranker.requests, tt.want, tt.wantRequests)
+			}
+		})
+	}
+}
+
+func TestRankItemsModelRejectsEverything(t *testing.T) {
+	ranker := &fakeRanker{responses: make([]RankResponse, 6), errs: slices.Repeat([]error{errBatchRejected}, 6)}
+	_, err := rankItems(context.Background(), ranker, "", titledItems("abcdefgh"), 4, discardLog)
+	if !errors.Is(err, errBatchRejected) || len(ranker.prompts) != 6 {
+		t.Errorf("error = %v after %d requests, want a rejection after 3 for each batch", err, len(ranker.prompts))
 	}
 }
 

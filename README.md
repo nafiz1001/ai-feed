@@ -137,8 +137,14 @@ A user timer runs only while you are logged in. To run it at other times, use
 
 - With `"provider": "none"`, a run sends the `top_n` newest new articles. The
   others wait for the next run. `min_score` and the interests file are not used.
-- Each article is ranked one time. All ranked articles go into the database,
+- Each article gets one score. All ranked articles go into the database,
   also those that were not sent. Use their scores to adjust `min_score`.
+- If the model skips articles, they are sent to it one more time. If it gives no
+  usable answer for a batch, for example a refusal or a cut-off answer, the
+  batch is split in two, so that one article does not block the others. If
+  both halves fail too, the split stops.
+- An article without a score is logged and does not go into the database. A
+  later run tries it again while it is in its feed and not too old.
 - An article in two feeds is sent one time if its ID is a URL, a `tag:` or a
   `urn:`. Other IDs, such as `1234`, count for one feed only.
 - If every notifier fails, nothing is recorded and the next run tries again.
