@@ -21,13 +21,11 @@ var discardLog = slog.New(slog.NewTextHandler(io.Discard, nil))
 type fakeRanker struct {
 	responses []RankResponse
 	errs      []error
-	systems   []string
 	prompts   []string
 }
 
-func (f *fakeRanker) Rank(_ context.Context, system, user string) (RankResponse, error) {
+func (f *fakeRanker) Rank(_ context.Context, _, user string) (RankResponse, error) {
 	i := len(f.prompts)
-	f.systems = append(f.systems, system)
 	f.prompts = append(f.prompts, user)
 	return f.responses[i], f.errs[i]
 }
@@ -62,11 +60,8 @@ func TestRankItems(t *testing.T) {
 	if strings.Join(got, "") != "eba" || ranked[0].Score != 100 {
 		t.Errorf("order %v, top score %d", got, ranked[0].Score)
 	}
-	if !strings.Contains(ranker.systems[0], "<interests>\ngenomics\n</interests>") {
-		t.Errorf("system prompt = %s", ranker.systems[0])
-	}
-	if strings.Contains(ranker.prompts[0], "genomics") || !strings.Contains(ranker.prompts[0], `"id":"i0"`) {
-		t.Errorf("user prompt = %s", ranker.prompts[0])
+	if !strings.Contains(ranker.prompts[0], "genomics") || !strings.Contains(ranker.prompts[0], `"id":"i0"`) {
+		t.Errorf("prompt = %s", ranker.prompts[0])
 	}
 }
 
