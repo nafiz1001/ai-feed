@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"unicode/utf8"
 )
 
 type evalCase struct {
@@ -37,6 +38,7 @@ func TestRankingEval(t *testing.T) {
 		batchSize = n
 	}
 	sendLimit := defaultConfig().MinScore
+	effort := os.Getenv("AI_FEED_EVAL_REASONING_EFFORT")
 
 	interests, err := os.ReadFile(filepath.Join(dir, "interests.md"))
 	if err != nil {
@@ -56,10 +58,14 @@ func TestRankingEval(t *testing.T) {
 		if c.Min > c.Max || (c.Min < sendLimit && c.Max >= sendLimit) {
 			t.Fatalf("case %q: bad range %d-%d for send limit %d", c.Title, c.Min, c.Max, sendLimit)
 		}
+		// The feed parser cuts a longer summary, so the model never gets one.
+		if utf8.RuneCountInString(c.Summary) > maxSummaryRunes {
+			t.Fatalf("case %q: summary longer than %d characters", c.Title, maxSummaryRunes)
+		}
 		items[i] = Item{ID: strconv.Itoa(i), FeedName: "eval", Title: c.Title, Summary: c.Summary}
 	}
 
-	ranker := newOpenAIRanker(OpenAIConfig{BaseURL: baseURL, Model: model}, "")
+	ranker := newOpenAIRanker(OpenAIConfig{BaseURL: baseURL, Model: model, ReasoningEffort: effort}, "")
 	log := slog.New(slog.NewTextHandler(t.Output(), nil))
 	ranked, err := rankItems(context.Background(), ranker, string(interests), items, batchSize, log)
 	if err != nil {
@@ -91,6 +97,6 @@ func TestRankingEval(t *testing.T) {
 		}
 		t.Logf("miss: %d (want %d-%d): %s | %s", r.Score, c.Min, c.Max, c.Title, r.Reason)
 	}
-	t.Logf("model %s, batch size %d: %d of %d in range, %d wrongly sent, %d wrongly skipped, %d without a score",
-		model, batchSize, inRange, len(cases), wronglySent, wronglySkipped, unscored)
+	t.Logf("model %s, reasoning effort %q, batch size %d: %d of %d in range, %d wrongly sent, %d wrongly skipped, %d without a score",
+		model, effort, batchSize, inRange, len(cases), wronglySent, wronglySkipped, unscored)
 }

@@ -88,7 +88,7 @@ ai-feed --dry-run --verbose
 
 ### Ranking quality
 
-This test scores 40 sample articles with a local Ollama model. It reports the
+This test scores 48 sample articles with a local Ollama model. It reports the
 scores outside the accepted range. It is free, and `go test` skips it unless you
 set a model:
 
@@ -97,13 +97,14 @@ AI_FEED_EVAL_MODEL=<model> go test -run TestRankingEval -count=3 -timeout 60m -v
 ```
 
 Scores vary between runs, so compare several runs. The Ollama context length
-must be large enough for one batch: 16384 tokens for 40 articles or more.
+must be large enough for one batch: 16384 tokens for 48 articles without thinking.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `AI_FEED_EVAL_MODEL` | none | Ollama model name. |
 | `AI_FEED_EVAL_BASE_URL` | `http://localhost:11434/v1` | OpenAI-compatible endpoint. |
 | `AI_FEED_EVAL_BATCH_SIZE` | the default `batch_size` | Articles in one request. |
+| `AI_FEED_EVAL_REASONING_EFFORT` | `""` (not sent) | Same values as `openai.reasoning_effort`. |
 | `AI_FEED_EVAL_DIR` | `testdata/eval` | Folder with `interests.md` and `cases.json`. |
 
 ## Schedule
