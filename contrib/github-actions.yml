@@ -1,0 +1,56 @@
+name: ai-feed
+
+on:
+  schedule:
+    # Not at the start of an hour, when GitHub delays or drops more runs.
+    - cron: "17 6 * * *"
+      timezone: "America/Toronto"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print the report in the log. Do not send or record it.
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Two runs at the same time would send the same articles.
+concurrency:
+  group: ai-feed
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nafiz1001/ai-feed
+          ref: d068a80b199e8d5c1e1202c5bfe873b6cc5af9dc
+          path: src
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: src/go.mod
+          cache-dependency-path: src/go.sum
+      - run: go build -C src -o "$RUNNER_TEMP/ai-feed" .
+        env:
+          CGO_ENABLED: "0"
+      # A cache entry cannot change, so each run saves a new one and restores
+      # the newest. A failed run saves nothing.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: state
+          key: ai-feed-db-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ai-feed-db-
+      - run: >-
+          "$RUNNER_TEMP/ai-feed" --config config.json
+          ${{ inputs.dry_run && '--dry-run --verbose' || '' }}
+        # A secret that is not set gives an empty value. Set only those that
+        # config.json needs.
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

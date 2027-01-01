@@ -2,7 +2,7 @@
 
 ai-feed reads RSS and Atom feeds, asks an AI model to rank the new articles
 against your interests, and sends the best ones by email and Telegram. It is one
-static binary that a systemd timer or cron runs.
+static binary that a systemd timer, cron or GitHub Actions runs.
 
 Your interests file and the title and summary of each new article go to the AI
 provider that you select. With `"provider": "none"`, nothing goes to an AI
@@ -133,6 +133,36 @@ A user timer runs only while you are logged in. To run it at other times, use
 ```cron
 0 7 * * * set -a; . "$HOME/.config/ai-feed/secrets.env"; set +a; "$HOME/.local/bin/ai-feed"
 ```
+
+### GitHub Actions
+
+This runs ai-feed daily without a computer of your own. Use a separate
+**private** repo. Your interests, feeds and email address are in it, and its logs
+can show reports.
+
+```
+config.json
+interests.md
+.github/workflows/ai-feed.yml   copy of contrib/github-actions.yml
+```
+
+1. In `config.json`, set `"interests_file": "interests.md"` and
+   `"db_path": "state/ai-feed.db"`. The workflow keeps only the `state` folder
+   between runs.
+2. Add the secrets that your config needs: `ANTHROPIC_API_KEY`,
+   `OPENAI_API_KEY`, `SMTP_PASSWORD`, `TELEGRAM_BOT_TOKEN`. For each one, run
+   `gh secret set <name>` in the repo. Do not commit them.
+3. Push to the default branch. GitHub runs schedules only from that branch.
+4. Start the workflow from the Actions tab. It does a dry run unless you clear
+   `dry_run`.
+
+The workflow builds ai-feed at the commit in `ref`. To update ai-feed, change
+`ref`.
+
+GitHub can start a run late or drop it. The next run finds the articles that are
+still in their feeds and not too old. The database is in the Actions cache, which
+GitHub removes after 7 days without a run. Then old scores are lost, and the next
+report can repeat articles.
 
 ## Behavior
 
