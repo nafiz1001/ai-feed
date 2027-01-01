@@ -87,6 +87,12 @@ set -a; . ~/.config/ai-feed/secrets.env; set +a
 ai-feed --dry-run --verbose
 ```
 
+### Pull requests
+
+GitHub Actions runs `go vet`, `go test` and `nix build` on each pull request.
+The owner's pull requests merge automatically when these checks pass. To hold
+one, open it as a draft.
+
 ### Ranking quality
 
 This test scores 48 sample articles with a local Ollama model. It reports the
